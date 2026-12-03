@@ -1,0 +1,102 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o *.zip
+      - name: Perbaiki FpsBoost
+        run: |
+          cat > tukul-client-1.21.11/src/main/java/com/tukul/client/modules/FpsBoost.java <<'EOF'
+          package com.tukul.client.modules;
+
+          import com.tukul.client.Category;
+          import com.tukul.client.Module;
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.option.CloudRenderMode;
+          import net.minecraft.client.option.GameOptions;
+          import net.minecraft.client.option.SimpleOption;
+
+          public class FpsBoost extends Module {
+              private Object particles;
+              private CloudRenderMode clouds;
+              private boolean shadows, vsync;
+              private int view, sim, blend, maxFps;
+              private double entityScale;
+              private boolean saved;
+
+              public FpsBoost() { super("FPS Boost", Category.PERFORMANCE, false); }
+
+              @SuppressWarnings({"unchecked", "rawtypes"})
+              private static void setLast(SimpleOption opt) {
+                  Object cur = opt.getValue();
+                  if (cur instanceof Enum<?> e) {
+                      Object[] all = e.getDeclaringClass().getEnumConstants();
+                      opt.setValue(all[all.length - 1]);
+                  }
+              }
+
+              @SuppressWarnings({"unchecked", "rawtypes"})
+              private static void setRaw(SimpleOption opt, Object v) { opt.setValue(v); }
+
+              @Override
+              public void onEnable() {
+                  MinecraftClient mc = MinecraftClient.getInstance();
+                  GameOptions o = mc.options;
+                  particles = o.getParticles().getValue();
+                  clouds = o.getCloudRenderMode().getValue();
+                  shadows = o.getEntityShadows().getValue();
+                  vsync = o.getEnableVsync().getValue();
+                  view = o.getViewDistance().getValue();
+                  sim = o.getSimulationDistance().getValue();
+                  blend = o.getBiomeBlendRadius().getValue();
+                  maxFps = o.getMaxFps().getValue();
+                  entityScale = o.getEntityDistanceScaling().getValue();
+                  saved = true;
+
+                  setLast(o.getParticles());
+                  o.getCloudRenderMode().setValue(CloudRenderMode.OFF);
+                  o.getEntityShadows().setValue(false);
+                  o.getEnableVsync().setValue(false);
+                  o.getViewDistance().setValue(8);
+                  o.getSimulationDistance().setValue(6);
+                  o.getBiomeBlendRadius().setValue(0);
+                  o.getEntityDistanceScaling().setValue(0.5);
+                  o.getMaxFps().setValue(260);
+                  if (mc.worldRenderer != null) mc.worldRenderer.reload();
+              }
+
+              @Override
+              public void onDisable() {
+                  if (!saved) return;
+                  MinecraftClient mc = MinecraftClient.getInstance();
+                  GameOptions o = mc.options;
+                  setRaw(o.getParticles(), particles);
+                  o.getCloudRenderMode().setValue(clouds);
+                  o.getEntityShadows().setValue(shadows);
+                  o.getEnableVsync().setValue(vsync);
+                  o.getViewDistance().setValue(view);
+                  o.getSimulationDistance().setValue(sim);
+                  o.getBiomeBlendRadius().setValue(blend);
+                  o.getEntityDistanceScaling().setValue(entityScale);
+                  o.getMaxFps().setValue(maxFps);
+                  if (mc.worldRenderer != null) mc.worldRenderer.reload();
+              }
+          }
+          EOF
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.1
+      - run: gradle build
+        working-directory: tukul-client-1.21.11
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tukul-client-jar
+          path: |
+            tukul-client-1.21.11/build/libs/*.jar
+            !tukul-client-1.21.11/build/libs/*-sources.jar
